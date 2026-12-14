@@ -1,15 +1,16 @@
-// media_item.dart:  simple class (Classes & Objects).
+// media_item.dart da el file el model (blueprint) 3lshan el data el han3melha save fel Firestore.
 // One MediaItem = one movie or one series in the user's list.
-// It can be converted to a Map (to save in Firestore) and back.
+// el object momken yet7awel le Map (key-value pairs) 3lshan yet3mel save fel Firestore.
 
 class MediaItem {
-  String id; // the Firestore document id ("" for a new item)
+  String id; // el Firestore document id ("" for a new item)
   String title;
-  String type; // "Movie" or "Series"
+  String type; // "Movie" wala "Series"
   String status; // "Watchlist", "Watching" or "Watched"
   int rating; // 0 = no rating, 1 to 5 = stars
   String progress; // example: "S2 E5" (only for series)
 
+// constructor: 3lshan ne3mel object men el class da, lazm n3ml constructor.
   MediaItem({
     this.id = "",
     required this.title,
@@ -19,7 +20,8 @@ class MediaItem {
     this.progress = "",
   });
 
-  // Object -> Map : the data we save in the Firestore document.
+  // Object -> Map : el data el han3melha save in the Firestore document.
+  // ba7ot value le kol key
   Map<String, dynamic> toMap() {
     return {
       "title": title,
@@ -30,8 +32,8 @@ class MediaItem {
     };
   }
 
-  // Map -> Object : used when we read a document from Firestore.
-  // "??" gives a default value if a field is missing (null safety).
+  // Map -> Object : 3lshan lama ne-read a document from Firestore.
+  // "??" bet7ot default value lw el field missing (null safety).
   static MediaItem fromMap(String id, Map<String, dynamic> map) {
     return MediaItem(
       id: id,
