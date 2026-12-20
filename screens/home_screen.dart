@@ -5,14 +5,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../models/media_item.dart';
-import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/media_card.dart';
 import '../widgets/option_button.dart';
+import '../widgets/profile_avatar.dart';
 import '../widgets/stat_card.dart';
 import 'add_item_screen.dart';
+import 'profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -64,7 +66,42 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // Open the profile screen (edit username / email, reset password, delete account).
+  void openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ProfileScreen()),
+    );
+  }
+
+  // Ask "are you sure?" first: a delete cannot be undone.
+  Future<bool> confirmDelete(MediaItem item) async {
+    bool? ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Delete this title?"),
+        content: Text("\"${item.title}\" will be removed from your list."),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("Cancel"),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text("Delete"),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false; // null = the user tapped outside the dialog
+  }
+
   Future<void> deleteItem(MediaItem item) async {
+    if (!await confirmDelete(item)) return;
+    if (!mounted) return;
     try {
       await FirestoreService.deleteItem(item.id);
     } catch (e) {
@@ -145,9 +182,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // 2. Search bar
+        // 2. Title of the list + how many titles
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+          child: Row(
+            children: [
+              Text("My collection", style: text.titleLarge),
+              const Spacer(),
+              Text("${items.length} titles", style: text.bodySmall),
+            ],
+          ),
+        ),
+
+        // 3. Search bar
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: TextField(
             onChanged: (value) => setState(() => query = value),
             decoration: const InputDecoration(
@@ -157,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // 3. Filter buttons (scroll sideways on small screens)
+        // 4. Filter buttons (scroll sideways on small screens)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.all(16),
@@ -171,16 +220,24 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // 4. The list (or a message if it is empty)
+        // 5. The list (or a message if it is empty)
         Expanded(
           child: visible.isEmpty
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.video_library_outlined,
-                          size: 64, color: scheme.outline),
-                      const SizedBox(height: 12),
+                      Container(
+                        width: 110,
+                        height: 110,
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer.withValues(alpha: 0.3),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(Icons.video_library_outlined,
+                            size: 52, color: scheme.primary),
+                      ),
+                      const SizedBox(height: 16),
                       Text("Nothing here yet", style: text.titleMedium),
                       const SizedBox(height: 4),
                       Text("Tap \"Add title\" to start.", style: text.bodySmall),
@@ -209,22 +266,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Row(
-          children: [
-            AppLogo(size: 36),
-            SizedBox(width: 12),
-            Text(AppBranding.appName),
-          ],
-        ),
+        // Tap the logo = go back to the main screen.
+        title: const LogoButton(),
         actions: [
-          IconButton(
-            tooltip: "Log out",
-            icon: const Icon(Icons.logout_rounded),
-            // signOut makes AuthGate show the login screen by itself.
-            onPressed: () => AuthService.signOut(),
-          ),
+          // The round avatar opens the profile. Log out is inside the profile.
+          ProfileAvatarButton(onTap: openProfile),
         ],
       ),
+
+      bottomNavigationBar: const AppFooter(),
 
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => openEditor(),
