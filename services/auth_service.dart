@@ -1,234 +1,150 @@
-// auth_service.dart - everything about Firebase Authentication.
-// The screens only call these functions (no Firebase code inside the UI).
-// Every function returns an error message (String) or null if it worked.
+// auth_gate.dart - beshof anhy screen el hay show it(the "reactive root").
+// It listens to authStateChanges():
+//   nobody logged in -> LoginScreen (login / sign up)
+//   logged in, not verified -> VerifyEmailScreen
+//   logged in and verified -> _ProfileGate, which shows
+//        no username yet -> ChooseUsernameScreen
+//        has a username -> HomeScreen
+// So we never need Navigator for login / logout: the screen changes by itself.
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
-import 'firestore_service.dart';
+import 'package:flutter/material.dart';
+import 'screens/choose_username_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/verify_email_screen.dart';
+import 'services/auth_service.dart';
+import 'services/firestore_service.dart';
 
-class AuthService {
-  static final FirebaseAuth _auth = FirebaseAuth.instance;
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
 
-  // The logged-in user (null if nobody is logged in).
-  static User? get currentUser => _auth.currentUser;
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+// el streambuilder beshof el stream el gy mein el login w kol mara user be3mel login aw logout 
+//el stream bta3 el authStateChanges hayetghayar w hay3ml rebuild bel value el gedid lel widget da automatically.
+class _AuthGateState extends State<AuthGate> {
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<User?>(
+      stream: AuthService.authStateChanges,
+      // While Firebase is still checking the saved session → show a loading spinner.
+      builder: (context, snapshot) {
+        // Firebase is still checking the saved session.
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
 
-  // A Stream that emits a new value every time the user logs in or out.
-  static Stream<User?> get authStateChanges => _auth.authStateChanges();
+        // benshof rl current user (it is refreshed after reload()).
+        User? user = AuthService.currentUser;
+// Logged in but email not verified: show VerifyEmailScreen.
+// When verified: be3mel callbaclk lel setstate() 3lshan el gate y3ml rebuild automatically.
+        if (snapshot.hasData && user != null) {
+          if (!user.emailVerified) {
+            return VerifyEmailScreen(onVerified: () => setState(() {}));
+          }
+// bdl ma yerag3o lel home screen, hayerag3o lel profile gate 3lshan yshof lw el user 3ndo username wala la2.
+// w fi key le kol different user 3lshan lw el user 3ml logout w login b user tany, el gate y3ml rebuild automatically.
+          return _ProfileGate(key: ValueKey(user.uid));
+        }
 
-  // true while "Delete account" is running. AuthGate listens to it and shows
-  // a loading circle, so the user never sees a half-deleted profile.
-  static final ValueNotifier<bool> deletingAccount = ValueNotifier<bool>(false);
+        return const LoginScreen();
+      },
+    );
+  }
+}
 
-  // ---------------------------------------------------------- Sign up
-  static Future<String?> signUp(
-      String email, String password, String username) async {
+// _ means private gate (not exported to other files)
+// 3lshan te read mein el firebase w te decide lw el user 3ndo username wala hayro7 lel home screen
+class _ProfileGate extends StatefulWidget {
+  const _ProfileGate({super.key});
+
+  @override
+  State<_ProfileGate> createState() => _ProfileGateState();
+}
+// da el stream el begeb el profile beta3 el user men el firestore.
+// w be set it once bdl ma ye3od yegeb kol mara el gate y3ml rebuild
+class _ProfileGateState extends State<_ProfileGate> {
+  // Created ONCE (not on every rebuild).
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> profileStream;
+
+// create the profile stream (read user data) and sync the email (if the user confirmed a new email).
+  @override
+  void initState() {
+    super.initState();
+    profileStream = FirestoreService.profileStream();
+    syncEmail();
+  }
+
+// If the user changed/verified their email: copy el new email lel Firestore profile beta3 el user.
+// w 3amlen try w catch 3lshan lw fi error wala 7aga el app may3melsh crash w ye print el error fel console.
+  Future<void> syncEmail() async {
     try {
-      // 0. Check the username BEFORE creating anything.
-      String name = FirestoreService.normalizeUsername(username);
-      String? formatError = FirestoreService.usernameFormatError(name);
-      if (formatError != null) return formatError;
-      if (!await FirestoreService.isUsernameAvailable(name)) {
-        return "That username is already taken.";
-      }
-
-      // 1. Create the account in Firebase Auth.
-      UserCredential credential = await _auth.createUserWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-
-      // 2. Send the verification link to the user's inbox.
-      await credential.user?.sendEmailVerification();
-
-      // 3. Save a small profile document: Users / <uid>, then the username.
-      //    If somebody took the username in the last second, AuthGate will
-      //    ask the user to choose another one (ChooseUsernameScreen).
-      try {
-        await FirestoreService.createUserProfile(credential.user!);
-        String? usernameError = await FirestoreService.setUsername(name);
-        if (usernameError != null) print("Username not saved: $usernameError");
-      } catch (e) {
-        print("Could not create the profile: $e");
-      }
-      return null;
-    } on FirebaseAuthException catch (e) {
-      // Always catch FirebaseAuthException first (lecture).
-      if (e.code == 'weak-password') return "The password provided is too weak.";
-      if (e.code == 'email-already-in-use') {
-        return "An account already exists for that email.";
-      }
-      if (e.code == 'invalid-email') return "The email address is not valid.";
-      return friendlyError(e);
-    } on FirebaseException catch (e) {
-      // From the username check (Firestore), example: rules not published.
-      return "Could not check the username: ${e.message ?? e.code}";
+      await FirestoreService.syncProfileEmail();
     } catch (e) {
-      return "Something went wrong: $e";
+      print("Could not sync the email: $e");
     }
   }
 
-  // ---------------------------------------------------------- Sign in
-  static Future<String?> signIn(String email, String password) async {
-    try {
-      await _auth.signInWithEmailAndPassword(email: email, password: password);
-      return null;
-    } on FirebaseAuthException catch (e) {
-      // New Firebase versions return 'invalid-credential' for a wrong
-      // email OR a wrong password (lecture note).
-      if (e.code == 'invalid-credential' ||
-          e.code == 'user-not-found' ||
-          e.code == 'wrong-password') {
-        return "Wrong email or password.";
-      }
-      if (e.code == 'invalid-email') return "The email address is not valid.";
-      if (e.code == 'too-many-requests') {
-        return "Too many attempts. Please try again later.";
-      }
-      return friendlyError(e);
-    } catch (e) {
-      return "Something went wrong: $e";
-    }
+// A reusable spinner screen (used in 2 places). Avoids repeating code.
+  Widget loadingScreen() {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 
-  // ---------------------------------------------------------- Sign out
-  // After this, authStateChanges emits null and the app shows the login.
-  static Future<void> signOut() async {
-    await _auth.signOut();
-  }
+// awel 7aga bet check hal el account at3malo delete? true wala false
+  @override
+  Widget build(BuildContext context) {
+    // deleting == true → show a spinner screen (the account is being deleted).
+    // 3lshan While deleting the account, the profile is half-gone: showing it would look broken. So we show a spinner instead.
+    return ValueListenableBuilder<bool>(
+      valueListenable: AuthService.deletingAccount,
+      builder: (context, deleting, _) {
+        if (deleting) return loadingScreen();
 
-  // ---------------------------------------------------------- Email verification
-  // The local user is not updated when the link is clicked, so we MUST
-  // call reload() before reading emailVerified (lecture: Critical Gotcha).
-  static Future<bool> checkEmailVerified() async {
-    await _auth.currentUser?.reload();
-    return _auth.currentUser?.emailVerified ?? false;
-  }
+// Watches the profile stream. lw el profile document at8ayar (ex: the user choosing a username), it rebuilds automatically.
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: profileStream,
+          builder: (context, snapshot) {
+            // An error (example: the security rules are not published yet). el firestore refuses to read
+            // fa yekteb message something went wrong w ye2ol eh el error w log out button 3lshan el user y3ml logout w y3ml login tany.
+            if (snapshot.hasError) {
+              return Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          "Something went wrong.\n${snapshot.error}",
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        TextButton(
+                          onPressed: () => AuthService.signOut(),
+                          child: const Text("Log out"),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
 
-  // Send the verification email again.
-  static Future<String?> resendVerificationEmail() async {
-    try {
-      await _auth.currentUser?.sendEmailVerification();
-      return null;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'too-many-requests') {
-        return "Too many requests. Please wait a moment.";
-      }
-      return e.message ?? "Could not send the email.";
-    } catch (e) {
-      return "Could not send the email.";
-    }
-  }
+// lw el stream lesa magabsh el document (Firebase is still loading it) → show a spinner.
+            if (!snapshot.hasData) return loadingScreen();
 
-  // ---------------------------------------------------------- Password reset
-  // Firebase sends the reset email by itself (no backend needed). The user
-  // opens the link, chooses a new password, then logs in again in the app.
-  // Customize the email in: Firebase Console > Authentication > Templates.
-  static Future<String?> sendPasswordReset(String email) async {
-    try {
-      await _auth.sendPasswordResetEmail(email: email);
-      return null;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'invalid-email') return "The email address is not valid.";
-      // Do NOT reveal that no account exists for this email (privacy).
-      // The screen shows the same "if an account exists..." message.
-      if (e.code == 'user-not-found') return null;
-      if (e.code == 'too-many-requests') {
-        return "Too many requests. Please wait a moment and try again.";
-      }
-      return friendlyError(e);
-    } catch (e) {
-      return "Something went wrong: $e";
-    }
-  }
+            String username =
+                (snapshot.data!.data()?["username"] as String?) ?? "";
+            if (username.isEmpty) return const ChooseUsernameScreen();
 
-  // ---------------------------------------------------------- Security check
-  // Changing the email and deleting the account are sensitive, so Firebase
-  // wants a RECENT login. We ask for the password again (re-authentication).
-  static Future<String?> reauthenticate(String password) async {
-    User? user = _auth.currentUser;
-    if (user == null || user.email == null) return "You are not logged in.";
-    try {
-      AuthCredential credential = EmailAuthProvider.credential(
-        email: user.email!,
-        password: password,
-      );
-      await user.reauthenticateWithCredential(credential);
-      return null;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
-        return "Wrong password.";
-      }
-      return friendlyError(e);
-    } catch (e) {
-      return "Something went wrong: $e";
-    }
-  }
-
-  // ---------------------------------------------------------- Change email
-  // Firebase does NOT change the email right away. It sends a link to the
-  // NEW address, and the email changes only after the user opens it.
-  // (Edit the message in: Firebase Console > Authentication > Templates.)
-  static Future<String?> requestEmailChange(
-      String newEmail, String password) async {
-    User? user = _auth.currentUser;
-    if (user == null) return "You are not logged in.";
-
-    String? reauthError = await reauthenticate(password);
-    if (reauthError != null) return reauthError;
-
-    try {
-      await user.verifyBeforeUpdateEmail(newEmail);
-      return null;
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'email-already-in-use') {
-        return "An account already exists for that email.";
-      }
-      if (e.code == 'invalid-email') return "The email address is not valid.";
-      return friendlyError(e);
-    } catch (e) {
-      return "Something went wrong: $e";
-    }
-  }
-
-  // ---------------------------------------------------------- Delete account
-  // 1. ask the password again  2. delete the data in Firestore (while we
-  // are still logged in)  3. delete the account in Firebase Auth.
-  // After step 3 authStateChanges emits null and AuthGate shows the login.
-  static Future<String?> deleteAccount(String password) async {
-    User? user = _auth.currentUser;
-    if (user == null) return "You are not logged in.";
-
-    String? reauthError = await reauthenticate(password);
-    if (reauthError != null) return reauthError;
-
-    deletingAccount.value = true;
-    try {
-      await FirestoreService.deleteUserData();
-      await user.delete();
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return friendlyError(e);
-    } catch (e) {
-      return "Could not delete the account: $e";
-    } finally {
-      deletingAccount.value = false;
-    }
-  }
-
-  // ---------------------------------------------------------- Error messages
-  // Turns the Firebase error CODE into a message the user can understand.
-  // For an unknown code we show the code itself, so we can find the problem.
-  static String friendlyError(FirebaseAuthException e) {
-    if (e.code == 'operation-not-allowed' ||
-        e.code == 'configuration-not-found') {
-      return "Email/Password sign-in is not enabled in the Firebase Console "
-          "(Authentication > Sign-in method).";
-    }
-    if (e.code == 'network-request-failed') {
-      return "No internet connection. Check your network.";
-    }
-    if (e.code == 'too-many-requests') {
-      return "Too many attempts. Please try again later.";
-    }
-    return "${e.message ?? 'Something went wrong.'} (${e.code})";
+            return const HomeScreen();
+          },
+        );
+      },
+    );
   }
 }
