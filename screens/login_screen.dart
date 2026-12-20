@@ -5,7 +5,10 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_footer.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/username_field.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +19,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final formKey = GlobalKey<FormState>(); // needed to validate the form
+  final usernameCtrl = TextEditingController(); // sign up only
   final emailCtrl = TextEditingController();
   final passCtrl = TextEditingController();
 
@@ -27,6 +31,7 @@ class _LoginScreenState extends State<LoginScreen> {
   // Always dispose the controllers.
   @override
   void dispose() {
+    usernameCtrl.dispose();
     emailCtrl.dispose();
     passCtrl.dispose();
     super.dispose();
@@ -53,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
     // 2. Ask Firebase (through our service).
     String? result = isLogin
         ? await AuthService.signIn(email, pass)
-        : await AuthService.signUp(email, pass);
+        : await AuthService.signUp(email, pass, usernameCtrl.text);
 
     // 3. Error message
     if (result != null) {
@@ -66,11 +71,31 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     // 4. Success message. AuthGate opens the next screen by itself.
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(isLogin
-            ? "Login successful. Welcome back!"
-            : "Account created! Check your email to verify it."),
+    // A user with an unverified email lands on the Verify Email screen, so
+    // "Welcome back" would be wrong: we only say it when the email is verified.
+    bool verified = AuthService.currentUser?.emailVerified ?? false;
+    if (!isLogin) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text("Account created! Check your email to verify it."),
+        ),
+      );
+    } else if (verified) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Welcome back!")),
+      );
+    }
+  }
+
+  // Opens the forgot password screen. We send the email the user already
+  // typed, so they do not have to type it again.
+  void openForgotPassword() {
+    setState(() => error = null);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ForgotPasswordScreen(initialEmail: emailCtrl.text.trim()),
       ),
     );
   }
@@ -82,7 +107,22 @@ class _LoginScreenState extends State<LoginScreen> {
     TextTheme text = Theme.of(context).textTheme;
 
     return Scaffold(
-      body: SafeArea(
+      bottomNavigationBar: const AppFooter(),
+      // A soft gradient background: purple at the top, dark at the bottom.
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              scheme.primaryContainer.withValues(alpha: 0.45),
+              AppColors.background,
+            ],
+          ),
+        ),
+        child: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -109,6 +149,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: text.titleLarge,
                           ),
                           const SizedBox(height: 20),
+
+                          // Username (sign up only) with the live "is it free?" check
+                          if (!isLogin) ...[
+                            UsernameField(controller: usernameCtrl),
+                            const SizedBox(height: 16),
+                          ],
 
                           // Email
                           TextFormField(
@@ -152,6 +198,16 @@ class _LoginScreenState extends State<LoginScreen> {
                               return null;
                             },
                           ),
+
+                          // "Forgot password?" (only in login mode)
+                          if (isLogin)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: loading ? null : openForgotPassword,
+                                child: const Text("Forgot password?"),
+                              ),
+                            ),
 
                           // Error message (only if there is one)
                           if (error != null) ...[
@@ -211,6 +267,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
