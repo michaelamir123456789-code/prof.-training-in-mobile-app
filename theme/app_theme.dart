@@ -19,6 +19,9 @@ class AppColors {
   // Rating stars
   static const Color star = Colors.amber;
 
+  // A very dark background (darker than the cards, so the cards stand out).
+  static const Color background = Color(0xFF110F17);
+
   // Returns the color that matches a status.
   static Color statusColor(String status) {
     if (status == "Watched") return watched;
@@ -49,14 +52,19 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: AppColors.background,
 
       // 2. TYPOGRAPHY: the text styles of the app.
       //    headlineLarge = app title, titleLarge = screen title,
       //    titleMedium = section title, bodyMedium = normal text,
       //    bodySmall = caption.
       textTheme: TextTheme(
-        headlineLarge: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+        headlineLarge: const TextStyle(
+          fontSize: 32,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.5,
+        ),
+        headlineMedium: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
         titleLarge: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
         titleMedium: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         bodyMedium: const TextStyle(fontSize: 16),
@@ -66,7 +74,7 @@ class AppTheme {
       // 3. COMPONENTS
       // App bar
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: AppColors.background,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
@@ -85,6 +93,15 @@ class AppTheme {
           textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      // Text buttons (Cancel, Forgot password ...)
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),
@@ -109,6 +126,9 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHighest,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        hintStyle: TextStyle(color: scheme.onSurfaceVariant),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -125,6 +145,12 @@ class AppTheme {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: scheme.error, width: 1.5),
         ),
+      ),
+
+      // Dialogs (example: "Delete this title?")
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
 
       // Message shown at the bottom of the screen
