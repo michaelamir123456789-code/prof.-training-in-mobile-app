@@ -44,7 +44,7 @@ class FirestoreService {
   static Future<void> createUserProfile(User user) async {
     await _db.collection("Users").doc(user.uid).set({
       "email": user.email,
-      "createdAt": Timestamp.now(),
+      "createdAt": FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
 
@@ -208,10 +208,23 @@ class FirestoreService {
 
   // ---------------------------------------------------------- CREATE
   // .add() = Firestore creates the document id for us.
+  // serverTimestamp() = the time is written by Google's server, so a wrong
+  // clock on the phone cannot change the order of the list.
   static Future<void> addItem(MediaItem item) async {
     Map<String, dynamic> data = item.toMap();
-    data["createdAt"] = Timestamp.now();
+    data["createdAt"] = FieldValue.serverTimestamp();
     await _itemsRef.add(data);
+  }
+
+  // ---------------------------------------------------------- RESTORE
+  // "Undo" after a delete: write the same item back with the SAME id and the
+  // SAME createdAt, so it returns to its old place in the list.
+  static Future<void> restoreItem(MediaItem item) async {
+    Map<String, dynamic> data = item.toMap();
+    data["createdAt"] = item.createdAt == null
+        ? FieldValue.serverTimestamp()
+        : Timestamp.fromDate(item.createdAt!);
+    await _itemsRef.doc(item.id).set(data);
   }
 
   // ---------------------------------------------------------- UPDATE
