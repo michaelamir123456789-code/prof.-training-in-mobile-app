@@ -9,7 +9,7 @@
 // Username / email use a bottom sheet, delete uses a dialog. They are small
 // StatefulWidgets at the bottom of this file, each with its own form.
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../widgets/app_logo.dart';
