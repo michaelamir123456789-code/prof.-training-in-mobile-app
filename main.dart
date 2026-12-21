@@ -1,7 +1,7 @@
 // main.dart: el main beta3 el app.
 // Firebase must be started BEFORE runApp(), so main() is async.
 import 'package:firebase_core/firebase_core.dart'; // 3lshan aconnect el app le Firebase.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'auth_gate.dart';
 import 'firebase_options.dart';// 3lshan arbet el app le Firebase project id beta3na (el options deh generated automatically by the Firebase CLI).
 import 'theme/app_theme.dart';
@@ -27,7 +27,9 @@ class WatchMateApp extends StatelessWidget {
     return MaterialApp(
       title: AppBranding.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.dark, // ONE theme for the whole app
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system, // follow the phone / browser setting
       home: const AuthGate(), // decides: Login, Verify email or Home
     );
   }
