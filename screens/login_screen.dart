@@ -1,12 +1,13 @@
-// auth_screen.dart - Login / Sign up screen (now connected to Firebase).
+// login_screen.dart - Login / Sign up screen (now connected to Firebase).
 // Lectures: StatefulWidget, setState, TextEditingController,
 // Form + TextFormField, validation, error + success messages,
 // show / hide password, async / await.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_footer.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/error_row.dart';
 import '../widgets/username_field.dart';
 import 'forgot_password_screen.dart';
 
@@ -118,156 +119,144 @@ class _LoginScreenState extends State<LoginScreen> {
             end: Alignment.bottomCenter,
             colors: [
               scheme.primaryContainer.withValues(alpha: 0.45),
-              AppColors.background,
+              Theme.of(context).scaffoldBackgroundColor,
             ],
           ),
         ),
         child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: formKey,
-              child: Column(
-                children: [
-                  // Branding: logo + app name + slogan
-                  const AppLogo(size: 90),
-                  const SizedBox(height: 20),
-                  Text(AppBranding.appName, style: text.headlineLarge),
-                  const SizedBox(height: 6),
-                  Text(AppBranding.tagline, style: text.bodySmall),
-                  const SizedBox(height: 32),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  children: [
+                    // Branding: logo + app name + slogan
+                    const AppLogo(size: 90),
+                    const SizedBox(height: 20),
+                    Text(AppBranding.appName, style: text.headlineLarge),
+                    const SizedBox(height: 6),
+                    Text(AppBranding.tagline, style: text.bodySmall),
+                    const SizedBox(height: 32),
 
-                  // The form inside a Card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          Text(
-                            isLogin ? "Welcome back" : "Create account",
-                            style: text.titleLarge,
-                          ),
-                          const SizedBox(height: 20),
+                    // The form inside a Card
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          children: [
+                            Text(
+                              isLogin ? "Welcome back" : "Create account",
+                              style: text.titleLarge,
+                            ),
+                            const SizedBox(height: 20),
 
-                          // Username (sign up only) with the live "is it free?" check
-                          if (!isLogin) ...[
-                            UsernameField(controller: usernameCtrl),
+                            // Username (sign up only) with the live "is it free?" check
+                            if (!isLogin) ...[
+                              UsernameField(controller: usernameCtrl),
+                              const SizedBox(height: 16),
+                            ],
+
+                            // Email
+                            TextFormField(
+                              controller: emailCtrl,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: "Email",
+                                prefixIcon: Icon(Icons.email_outlined),
+                              ),
+                              validator: (value) {
+                                if (value == null || !value.contains("@")) {
+                                  return "Enter a valid email";
+                                }
+                                return null;
+                              },
+                            ),
                             const SizedBox(height: 16),
-                          ],
 
-                          // Email
-                          TextFormField(
-                            controller: emailCtrl,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: "Email",
-                              prefixIcon: Icon(Icons.email_outlined),
-                            ),
-                            validator: (value) {
-                              if (value == null || !value.contains("@")) {
-                                return "Enter a valid email";
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Password (with show / hide button)
-                          TextFormField(
-                            controller: passCtrl,
-                            obscureText: hidePassword,
-                            decoration: InputDecoration(
-                              labelText: "Password",
-                              prefixIcon: const Icon(Icons.lock_outline),
-                              suffixIcon: IconButton(
-                                icon: Icon(hidePassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined),
-                                onPressed: () {
-                                  setState(() {
-                                    hidePassword = !hidePassword;
-                                  });
-                                },
-                              ),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.length < 6) {
-                                return "At least 6 characters";
-                              }
-                              return null;
-                            },
-                          ),
-
-                          // "Forgot password?" (only in login mode)
-                          if (isLogin)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: loading ? null : openForgotPassword,
-                                child: const Text("Forgot password?"),
-                              ),
-                            ),
-
-                          // Error message (only if there is one)
-                          if (error != null) ...[
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Icon(Icons.error_outline,
-                                    color: scheme.error, size: 18),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    error!,
-                                    style: TextStyle(color: scheme.error),
-                                  ),
+                            // Password (with show / hide button)
+                            TextFormField(
+                              controller: passCtrl,
+                              obscureText: hidePassword,
+                              decoration: InputDecoration(
+                                labelText: "Password",
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: hidePassword
+                                      ? "Show password"
+                                      : "Hide password",
+                                  icon: Icon(hidePassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined),
+                                  onPressed: () {
+                                    setState(() {
+                                      hidePassword = !hidePassword;
+                                    });
+                                  },
                                 ),
-                              ],
+                              ),
+                              validator: (value) {
+                                if (value == null || value.length < 6) {
+                                  return "At least 6 characters";
+                                }
+                                return null;
+                              },
+                            ),
+
+                            // "Forgot password?" (only in login mode)
+                            if (isLogin)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: loading ? null : openForgotPassword,
+                                  child: const Text("Forgot password?"),
+                                ),
+                              ),
+
+                            // Error message (only if there is one)
+                            if (error != null) ErrorRow(message: error!),
+                            const SizedBox(height: 24),
+
+                            // Login / Sign up button
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                // null = the button is disabled while loading
+                                onPressed: loading ? null : submit,
+                                child: loading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : Text(isLogin ? "Log in" : "Sign up"),
+                              ),
                             ),
                           ],
-                          const SizedBox(height: 24),
-
-                          // Login / Sign up button
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              // null = the button is disabled while loading
-                              onPressed: loading ? null : submit,
-                              child: loading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2),
-                                    )
-                                  : Text(isLogin ? "Log in" : "Sign up"),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
 
-                  // Switch between Log in and Sign up
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        isLogin = !isLogin;
-                        error = null;
-                      });
-                    },
-                    child: Text(isLogin
-                        ? "Don't have an account? Sign up"
-                        : "Already have an account? Log in"),
-                  ),
-                ],
+                    // Switch between Log in and Sign up
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          isLogin = !isLogin;
+                          error = null;
+                        });
+                      },
+                      child: Text(isLogin
+                          ? "Don't have an account? Sign up"
+                          : "Already have an account? Log in"),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
