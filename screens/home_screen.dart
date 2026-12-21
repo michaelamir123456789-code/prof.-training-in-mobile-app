@@ -3,8 +3,9 @@
 // Lectures: StreamBuilder, async / await, try / catch, ListView.builder,
 // Navigator.push (and getting data back), Theme.of(context).
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../models/media_item.dart';
+import '../models/sort_option.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_footer.dart';
@@ -30,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String query = ""; // text in the search bar
   String filter = "All"; // All, Watchlist, Watching or Watched
+  SortOption sortBy = SortOption.newest; // how the list is ordered
 
   @override
   void initState() {
@@ -74,39 +76,40 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Ask "are you sure?" first: a delete cannot be undone.
-  Future<bool> confirmDelete(MediaItem item) async {
-    bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text("Delete this title?"),
-        content: Text("\"${item.title}\" will be removed from your list."),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text("Cancel"),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: const Text("Delete"),
-          ),
-        ],
-      ),
-    );
-    return ok ?? false; // null = the user tapped outside the dialog
-  }
-
+  // Delete right away, then offer "Undo" for a few seconds. This is faster
+  // than asking "are you sure?" every time, and a wrong tap costs nothing.
   Future<void> deleteItem(MediaItem item) async {
-    if (!await confirmDelete(item)) return;
-    if (!mounted) return;
+    // Keep the messenger now: we use it after the await.
+    ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
       await FirestoreService.deleteItem(item.id);
     } catch (e) {
       if (!mounted) return;
       showMessage("Could not delete: $e");
+      return;
+    }
+
+    // Remove an older message first, so the messages do not queue up.
+    messenger.clearSnackBars();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text("\"${item.title}\" deleted"),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: "Undo",
+          onPressed: () => undoDelete(item),
+        ),
+      ),
+    );
+  }
+
+  // Puts the deleted item back (same id, same createdAt = same place).
+  Future<void> undoDelete(MediaItem item) async {
+    try {
+      await FirestoreService.restoreItem(item);
+    } catch (e) {
+      if (!mounted) return;
+      showMessage("Could not restore: $e");
     }
   }
 
@@ -135,15 +138,18 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget buildBody(List<MediaItem> items) {
     ColorScheme scheme = Theme.of(context).colorScheme;
     TextTheme text = Theme.of(context).textTheme;
+    Brightness brightness = Theme.of(context).brightness;
 
-    // Apply the search + the filter with a loop.
-    List<MediaItem> visible = [];
+    // Apply the search + the filter with a loop...
+    List<MediaItem> matches = [];
     for (MediaItem item in items) {
       bool matchesSearch =
           item.title.toLowerCase().contains(query.trim().toLowerCase());
       bool matchesFilter = filter == "All" || item.status == filter;
-      if (matchesSearch && matchesFilter) visible.add(item);
+      if (matchesSearch && matchesFilter) matches.add(item);
     }
+    // ...then the sorting.
+    List<MediaItem> visible = SortOption.sort(matches, sortBy);
 
     return Column(
       children: [
@@ -156,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: StatCard(
                   label: "Watchlist",
                   count: countStatus(items, "Watchlist"),
-                  color: AppColors.watchlist,
+                  color: AppColors.statusColor("Watchlist", brightness),
                   icon: Icons.bookmark_add_outlined,
                 ),
               ),
@@ -165,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: StatCard(
                   label: "Watching",
                   count: countStatus(items, "Watching"),
-                  color: AppColors.watching,
+                  color: AppColors.statusColor("Watching", brightness),
                   icon: Icons.play_circle_outline_rounded,
                 ),
               ),
@@ -174,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: StatCard(
                   label: "Watched",
                   count: countStatus(items, "Watched"),
-                  color: AppColors.watched,
+                  color: AppColors.statusColor("Watched", brightness),
                   icon: Icons.check_circle_outline_rounded,
                 ),
               ),
@@ -189,7 +195,22 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Text("My collection", style: text.titleLarge),
               const Spacer(),
-              Text("${items.length} titles", style: text.bodySmall),
+              Text(items.length == 1 ? "1 title" : "${items.length} titles",
+                  style: text.bodySmall),
+              // Sort menu: the current choice is highlighted.
+              PopupMenuButton<SortOption>(
+                tooltip: "Sort: ${sortBy.label}",
+                icon: const Icon(Icons.sort_rounded),
+                initialValue: sortBy,
+                onSelected: (value) => setState(() => sortBy = value),
+                itemBuilder: (context) => [
+                  for (SortOption option in SortOption.values)
+                    PopupMenuItem<SortOption>(
+                      value: option,
+                      child: Text(option.label),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
@@ -238,9 +259,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             size: 52, color: scheme.primary),
                       ),
                       const SizedBox(height: 16),
-                      Text("Nothing here yet", style: text.titleMedium),
+                      Text(
+                        items.isEmpty ? "Nothing here yet" : "No matches",
+                        style: text.titleMedium,
+                      ),
                       const SizedBox(height: 4),
-                      Text("Tap \"Add title\" to start.", style: text.bodySmall),
+                      Text(
+                        items.isEmpty
+                            ? "Tap \"Add title\" to start."
+                            : "Try a different search or filter.",
+                        style: text.bodySmall,
+                      ),
                     ],
                   ),
                 )
