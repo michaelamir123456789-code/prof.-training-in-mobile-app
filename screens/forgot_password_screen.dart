@@ -3,8 +3,9 @@
 // Step 2: Firebase sends the email, and the screen switches to
 //         "Check your inbox" with a resend button (60 second cooldown).
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
+import '../widgets/error_row.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   // The email the user already typed on the login screen (can be empty).
@@ -114,22 +115,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
   }
 
-  // Error message with an icon (same look as the login screen).
-  Widget errorRow(ColorScheme scheme) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, color: scheme.error, size: 18),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(error!, style: TextStyle(color: scheme.error)),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ------------------------------------------------------------ Step 1
   Widget buildForm(ColorScheme scheme, TextTheme text) {
     return Form(
@@ -165,7 +150,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             },
           ),
 
-          if (error != null) errorRow(scheme),
+          if (error != null) ErrorRow(message: error!),
           const SizedBox(height: 24),
 
           SizedBox(
@@ -209,7 +194,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         Text("Check your spam folder if you can't find it.",
             style: text.bodySmall),
 
-        if (error != null) errorRow(scheme),
+        if (error != null) ErrorRow(message: error!),
         const SizedBox(height: 24),
 
         SizedBox(
