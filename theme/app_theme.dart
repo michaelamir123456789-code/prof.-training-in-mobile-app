@@ -1,7 +1,7 @@
 // app_theme.dart - the colors, the branding and the Theme of the whole app.
 // Instead of styling every widget by hand, we define everything ONCE here
 // (Theming lecture), so every screen looks the same.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // ---------------------------------------------------------------- COLORS
 // Rule from the lecture: choose ONE main color (the seed) and let Flutter
@@ -22,11 +22,24 @@ class AppColors {
   // A very dark background (darker than the cards, so the cards stand out).
   static const Color background = Color(0xFF110F17);
 
-  // Returns the color that matches a status.
-  static Color statusColor(String status) {
-    if (status == "Watched") return watched;
-    if (status == "Watching") return watching;
-    return watchlist;
+  // The light theme background: white with a tiny purple tint.
+  static const Color backgroundLight = Color(0xFFFBF8FF);
+
+  // Darker versions of the status colors for the LIGHT theme: the bright
+  // ones are hard to read as text on a white background.
+  static const Color watchlistOnLight = Color(0xFFFF6F00);
+  static const Color watchingOnLight = Color(0xFF0277BD);
+  static const Color watchedOnLight = Color(0xFF2E7D32);
+
+  // Returns the color that matches a status. Pass the brightness of the
+  // current theme (Theme.of(context).brightness) to get a readable color on
+  // both the dark and the light theme.
+  static Color statusColor(String status,
+      [Brightness brightness = Brightness.dark]) {
+    bool light = brightness == Brightness.light;
+    if (status == "Watched") return light ? watchedOnLight : watched;
+    if (status == "Watching") return light ? watchingOnLight : watching;
+    return light ? watchlistOnLight : watchlist;
   }
 }
 
@@ -41,18 +54,26 @@ class AppBranding {
 // ---------------------------------------------------------------- THEME
 // ThemeData controls the visual style of the app (colors, text, buttons...).
 class AppTheme {
-  static ThemeData get dark {
+  // The app follows the phone / browser setting (see main.dart: themeMode).
+  static ThemeData get dark => _build(Brightness.dark);
+  static ThemeData get light => _build(Brightness.light);
+
+  // Both themes are made by the SAME code, only the brightness changes.
+  static ThemeData _build(Brightness brightness) {
     // 1. COLORS: Flutter creates a full color scheme from one seed color
     //    (primary, secondary, surface, error ...).
     final ColorScheme scheme = ColorScheme.fromSeed(
       seedColor: AppColors.seed,
-      brightness: Brightness.dark,
+      brightness: brightness,
     );
+    final Color background = brightness == Brightness.dark
+        ? AppColors.background
+        : AppColors.backgroundLight;
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppColors.background,
+      scaffoldBackgroundColor: background,
 
       // 2. TYPOGRAPHY: the text styles of the app.
       //    headlineLarge = app title, titleLarge = screen title,
@@ -74,7 +95,7 @@ class AppTheme {
       // 3. COMPONENTS
       // App bar
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.background,
+        backgroundColor: background,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
