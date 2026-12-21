@@ -4,7 +4,7 @@
 //   - a new account whose username was taken a second before it was saved.
 // After saving, the profile stream in AuthGate updates by itself and the
 // home screen opens (no Navigator needed).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../widgets/error_row.dart';
