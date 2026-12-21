@@ -1,5 +1,5 @@
 // verify_email_screen.dart - asks the user to verify the email address.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 
 class VerifyEmailScreen extends StatefulWidget {
